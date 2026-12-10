@@ -1,0 +1,199 @@
+# =============================================================================
+#  SantéPlus — architecture de microservices (TP 2026)
+#
+#    docker compose up -d --build        # construit et démarre tout
+#    docker compose ps                   # état / santé des conteneurs
+#    docker compose down                 # arrêt (les volumes sont conservés)
+#    docker compose down -v              # arrêt + remise à zéro des données
+#
+#  Points d'entrée exposés sur l'hôte :
+#    http://localhost:4200   client Web Angular (secrétariat + vue patient)
+#    http://localhost:8080   API Gateway (seul point d'entrée de l'API)
+#    http://localhost:8761   tableau de bord Eureka
+#    http://localhost:15672  console RabbitMQ (tp / tp2026) — RABBITMQ_CONSOLE_PORT
+# =============================================================================
+
+name: santeplus
+
+x-eureka-client: &eureka-client
+  EUREKA_URL: http://eureka-server:8761/eureka/
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+  TZ: Europe/Paris
+
+x-postgres: &postgres
+  DB_PLATFORM: postgresql
+  DB_USER: santeplus
+  DB_PASS: santeplus
+
+x-rabbit: &rabbit
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: tp
+  RABBITMQ_PASS: tp2026
+
+x-depends-registry: &depends-registry
+  eureka-server:
+    condition: service_healthy
+
+services:
+
+  # --- Infrastructure --------------------------------------------------------
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: santeplus-postgres
+    environment:
+      POSTGRES_USER: santeplus
+      POSTGRES_PASSWORD: santeplus
+      POSTGRES_DB: santeplus
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-bases.sql:/docker-entrypoint-initdb.d/01-init-bases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U santeplus -d rendezvous_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: santeplus-rabbitmq
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: tp
+      RABBITMQ_DEFAULT_PASS: tp2026
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      # Seule la console est publiée (les services utilisent le réseau interne).
+      - "${RABBITMQ_CONSOLE_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    image: santeplus/eureka-server:1.0.0
+    container_name: santeplus-eureka
+    environment:
+      TZ: Europe/Paris
+    ports:
+      - "8761:8761"
+
+  # --- Microservices métier --------------------------------------------------
+
+  patient-service:
+    build:
+      context: .
+      dockerfile: patient-service/Dockerfile
+    image: santeplus/patient-service:1.0.0
+    environment:
+      <<: [*eureka-client, *postgres]
+      DB_URL: jdbc:postgresql://postgres:5432/patients_db
+    depends_on:
+      <<: *depends-registry
+      postgres:
+        condition: service_healthy
+
+  praticien-service:
+    build:
+      context: .
+      dockerfile: praticien-service/Dockerfile
+    image: santeplus/praticien-service:1.0.0
+    environment:
+      <<: [*eureka-client, *postgres]
+      DB_URL: jdbc:postgresql://postgres:5432/praticiens_db
+    depends_on:
+      <<: *depends-registry
+      postgres:
+        condition: service_healthy
+
+  # Deux instances : la règle « un seul rendez-vous confirmé par créneau » est
+  # garantie par l'index UNIQUE(creneau_actif) de la base partagée rendezvous_db,
+  # donc aussi lorsque les requêtes concurrentes arrivent sur des instances différentes.
+  rendezvous-service:
+    build:
+      context: .
+      dockerfile: rendezvous-service/Dockerfile
+    image: santeplus/rendezvous-service:1.0.0
+    deploy:
+      replicas: 2
+    environment:
+      <<: [*eureka-client, *postgres, *rabbit]
+      DB_URL: jdbc:postgresql://postgres:5432/rendezvous_db
+      SQL_PROCHAINE_REFERENCE: "SELECT nextval('seq_rdv_reference')"
+    depends_on:
+      <<: *depends-registry
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    image: santeplus/notification-service:1.0.0
+    container_name: santeplus-notifications
+    environment:
+      <<: [*eureka-client, *postgres, *rabbit]
+      DB_URL: jdbc:postgresql://postgres:5432/notifications_db
+      # Paramètres FCM de test (fichier .env, cf. .env.example) — simulé par défaut.
+      NOTIFICATION_FCM_ACTIF: ${FCM_ACTIF:-false}
+      NOTIFICATION_FCM_CLEAPI: ${FCM_CLE_API:-}
+      NOTIFICATION_FCM_PROJETID: ${FCM_PROJET_ID:-}
+      NOTIFICATION_FCM_APPAREILTEST: ${FCM_APPAREIL_TEST:-}
+    depends_on:
+      <<: *depends-registry
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  composite-service:
+    build:
+      context: .
+      dockerfile: composite-service/Dockerfile
+    image: santeplus/composite-service:1.0.0
+    environment:
+      <<: *eureka-client
+    depends_on:
+      <<: *depends-registry
+
+  # --- Points d'entrée -------------------------------------------------------
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    image: santeplus/api-gateway:1.0.0
+    container_name: santeplus-gateway
+    environment:
+      <<: *eureka-client
+      CORS_ORIGINS: http://localhost:4200,http://localhost:4300
+    ports:
+      - "8080:8080"
+    depends_on:
+      <<: *depends-registry
+
+  # Client Web Angular : fichiers statiques servis par nginx, qui relaie /api/**
+  # vers la passerelle. Aucun rendu côté serveur.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: santeplus/frontend:1.0.0
+    container_name: santeplus-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

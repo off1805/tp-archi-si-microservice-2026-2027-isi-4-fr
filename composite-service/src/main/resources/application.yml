@@ -1,0 +1,29 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: composite-service
+  # Service d'agrégation en lecture SANS base propre (dossier de conception §5) :
+  # aucun DataSource / JPA — l'autoconfiguration est explicitement exclue dans
+  # CompositeApplication.
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    fr.santeplus: INFO

@@ -1,0 +1,84 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: notification-service
+  # Base logique propre à ce service (cf. dossier de conception §4.1) :
+  # evenement_traite (idempotence) + email_envoye (journal des courriels simulés).
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/${spring.application.name}_db;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${DB_USER:sa}
+    password: ${DB_PASS:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+      # h2 (lancement local) ou postgresql (docker compose) : charge data-<plateforme>.sql
+      platform: ${DB_PLATFORM:h2}
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    # Conteneur « rabbitmq-tp » fourni avec le TP : utilisateur tp.
+    # Pour un RabbitMQ standard : RABBITMQ_USER=guest RABBITMQ_PASS=guest
+    username: ${RABBITMQ_USER:tp}
+    password: ${RABBITMQ_PASS:tp2026}
+    listener:
+      simple:
+        # Dossier §4.3 : acknowledge AUTO, prefetch 10.
+        acknowledge-mode: auto
+        prefetch: 10
+        # Dossier §4.3 : après 5 tentatives épuisées, le message est rejeté sans
+        # rejeu → le DLX rendezvous.dlx le route vers notification.rendez-vous.dlq.
+        retry:
+          enabled: true
+          max-attempts: 5
+          initial-interval: 1000ms
+          multiplier: 2.0
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    fr.santeplus: INFO
+
+# --- Paramètres du service (défauts : tout fonctionne sans Firebase) ---------
+notification:
+  email:
+    # true = courriel simulé (journal structuré + table email_envoye) ;
+    # false = SMTP réel non branché : l'envoi est ignoré, rien n'est journalisé.
+    simulateur: true
+  fcm:
+    # false = push simulé (log [FCM SIMULÉ]) ; true = appel réel de l'API FCM.
+    actif: false
+    # Jeton d'accès OAuth2 (API v1) — cf. commentaire de FcmPushSender.
+    cle-api: ""
+    # Identifiant du projet Firebase (API v1).
+    projet-id: ""
+    # Jeton d'appareil de test à cibler.
+    appareil-test: ""

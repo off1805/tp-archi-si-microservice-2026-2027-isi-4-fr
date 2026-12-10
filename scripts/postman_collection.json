@@ -1,0 +1,437 @@
+{
+  "info": {
+    "name": "SantéPlus — Gestion des rendez-vous (TP microservices)",
+    "description": "Collection Postman du TP « Architecture de microservices dans la santé ».\n\nToutes les requêtes passent par l'API Gateway (http://localhost:8080).\nOrdre recommandé : exécuter d'abord le dossier « 0 · Authentification », puis un des scénarios A / B / C.\n\nComptes de démonstration :\n  · secretariat / demo              → rôle SECRETARIAT\n  · alice.dupont@example.fr / demo  → rôle PATIENT (id 1)\n  · karim.benali@example.fr / demo  → rôle PATIENT (id 2)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "patientId", "value": "1" },
+    { "key": "creneauId", "value": "1" },
+    { "key": "rendezVousId", "value": "" },
+    { "key": "reference", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 · Authentification",
+      "item": [
+        {
+          "name": "POST Connexion — secrétariat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);",
+                  "console.log('Rôle : ' + pm.response.json().role);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"secretariat\",\n  \"motDePasse\": \"demo\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "POST Connexion — patient Alice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);",
+                  "pm.collectionVariables.set('patientId', pm.response.json().patientId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"alice.dupont@example.fr\",\n  \"motDePasse\": \"demo\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "GET Profil du jeton (/api/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] }
+          }
+        },
+        {
+          "name": "POST Connexion refusée — patient inactif (401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"lea.moreau@example.fr\",\n  \"motDePasse\": \"demo\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 · Patients",
+      "item": [
+        {
+          "name": "GET Liste des patients",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/patients?statut=ACTIF", "host": ["{{baseUrl}}"], "path": ["api", "patients"], "query": [{ "key": "statut", "value": "ACTIF" }] }
+          }
+        },
+        {
+          "name": "GET Fiche patient par id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/patients/1", "host": ["{{baseUrl}}"], "path": ["api", "patients", "1"] }
+          }
+        },
+        {
+          "name": "GET Fiche patient par courriel",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/patients/courriel/alice.dupont@example.fr", "host": ["{{baseUrl}}"], "path": ["api", "patients", "courriel", "alice.dupont@example.fr"] }
+          }
+        },
+        {
+          "name": "POST Créer un patient (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"P-9\",\n  \"nom\": \"Durand\",\n  \"prenom\": \"Jeanne\",\n  \"dateNaissance\": \"1992-06-18\",\n  \"telephone\": \"0677889900\",\n  \"courriel\": \"jeanne.durand@example.fr\",\n  \"statut\": \"ACTIF\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/patients", "host": ["{{baseUrl}}"], "path": ["api", "patients"] }
+          }
+        },
+        {
+          "name": "POST Matricule dupliqué (409 attendu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"P-1\",\n  \"nom\": \"Dupont\",\n  \"prenom\": \"Alice\",\n  \"dateNaissance\": \"1990-04-12\",\n  \"courriel\": \"alice.dupont@example.fr\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/patients", "host": ["{{baseUrl}}"], "path": ["api", "patients"] }
+          }
+        },
+        {
+          "name": "PATCH Désactiver un patient",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/patients/3/statut?statut=INACTIF", "host": ["{{baseUrl}}"], "path": ["api", "patients", "3", "statut"], "query": [{ "key": "statut", "value": "INACTIF" }] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 · Praticiens & créneaux",
+      "item": [
+        {
+          "name": "GET Liste des praticiens",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/praticiens", "host": ["{{baseUrl}}"], "path": ["api", "praticiens"] }
+          }
+        },
+        {
+          "name": "GET Créneaux (filtres période + statut)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/creneaux?depuis=2026-12-01&jusquau=2026-12-31&statut=LIBRE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "creneaux"],
+              "query": [
+                { "key": "depuis", "value": "2026-12-01" },
+                { "key": "jusquau", "value": "2026-12-31" },
+                { "key": "statut", "value": "LIBRE" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Détail d'un créneau (appel inter-services)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Le praticien est imbriqué', () => pm.expect(pm.response.json().praticien).to.not.be.undefined);",
+                  "pm.collectionVariables.set('creneauId', pm.response.json().id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/creneaux/1", "host": ["{{baseUrl}}"], "path": ["api", "creneaux", "1"] }
+          }
+        },
+        {
+          "name": "POST Ajouter un créneau (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"date\": \"2026-12-09\",\n  \"heure\": \"11:00\",\n  \"dureeMin\": 30\n}" },
+            "url": { "raw": "{{baseUrl}}/api/praticiens/1/creneaux", "host": ["{{baseUrl}}"], "path": ["api", "praticiens", "1", "creneaux"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 · Scénario A — Réserver puis consulter",
+      "item": [
+        {
+          "name": "POST Réserver un créneau (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('Statut CONFIRME', () => pm.expect(b.statut).to.eql('CONFIRME'));",
+                  "pm.collectionVariables.set('rendezVousId', b.id);",
+                  "pm.collectionVariables.set('reference', b.reference);",
+                  "console.log('Référence : ' + b.reference);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 1,\n  \"creneauId\": 1,\n  \"motif\": \"Contrôle annuel\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        },
+        {
+          "name": "GET Tableau de bord du patient (service composite)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Agrégats présents', () => pm.expect(b.agregats).to.not.be.undefined);",
+                  "pm.test('Sources renseignées', () => pm.expect(b.sources).to.not.be.undefined);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tableau-de-bord/patients/1", "host": ["{{baseUrl}}"], "path": ["api", "tableau-de-bord", "patients", "1"] }
+          }
+        },
+        {
+          "name": "GET Historique du patient (période + statut)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/tableau-de-bord/patients/1/rendez-vous?du=2026-01-01&au=2026-12-31&statut=CONFIRME",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tableau-de-bord", "patients", "1", "rendez-vous"],
+              "query": [
+                { "key": "du", "value": "2026-01-01" },
+                { "key": "au", "value": "2026-12-31" },
+                { "key": "statut", "value": "CONFIRME" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Journal des notifications (courriels simulés)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/notifications/journal", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "journal"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 · Scénario B — Conflit 409 puis annulation",
+      "item": [
+        {
+          "name": "POST Réservation concurrente n°1 (201 attendu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 1,\n  \"creneauId\": 1,\n  \"motif\": \"Patient A\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        },
+        {
+          "name": "POST Réservation concurrente n°2 (409 CONFLICT attendu)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Message explicite', () => pm.expect(pm.response.json().message).to.include('réservé'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 2,\n  \"creneauId\": 1,\n  \"motif\": \"Patient B\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        },
+        {
+          "name": "DELETE Annuler le rendez-vous (200) → libère le créneau",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous/{{rendezVousId}}", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous", "{{rendezVousId}}"] }
+          }
+        },
+        {
+          "name": "POST Nouvelle réservation du même créneau (201 attendu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 2,\n  \"creneauId\": 1,\n  \"motif\": \"Après annulation\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        },
+        {
+          "name": "POST Réservation d'un patient inactif (422 attendu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 3,\n  \"creneauId\": 2,\n  \"motif\": \"Patient inactif\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        },
+        {
+          "name": "POST Sans jeton (401 attendu)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 1,\n  \"creneauId\": 3\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 · Passerelle (routage, quota, isolation)",
+      "item": [
+        {
+          "name": "POST Réservation ×11 → 429 au-delà du quota (10 / 10 s)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": 1,\n  \"creneauId\": 1,\n  \"motif\": \"quota\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/rendez-vous", "host": ["{{baseUrl}}"], "path": ["api", "rendez-vous"] },
+            "description": "Exécuter 11 fois de suite : la 11ᵉ réponse doit être HTTP 429 (rate-limit de la passerelle sur la réservation)."
+          }
+        },
+        {
+          "name": "GET Tableau de bord d'un AUTRE patient → 403 (isolation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tableau-de-bord/patients/2", "host": ["{{baseUrl}}"], "path": ["api", "tableau-de-bord", "patients", "2"] },
+            "description": "À exécuter avec le jeton d'Alice (patient id 1) : accéder à la ressource du patient 2 doit être refusé."
+          }
+        },
+        {
+          "name": "GET Eureka — services enregistrés",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "http://localhost:8761/eureka/apps", "host": ["http://localhost:8761"], "path": ["eureka", "apps"] }
+          }
+        }
+      ]
+    }
+  ]
+}

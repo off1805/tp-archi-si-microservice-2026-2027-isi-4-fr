@@ -1,0 +1,13 @@
+**/target
+**/data
+**/node_modules
+frontend/dist
+frontend/.angular
+.git
+.idea
+.vscode
+*.log
+*.pdf
+*.jfif
+dossier-conception
+scripts

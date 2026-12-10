@@ -1,0 +1,62 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: rendezvous-service
+  # Base logique propre à ce service (cf. dossier de conception §3.2)
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/${spring.application.name}_db;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${DB_USER:sa}
+    password: ${DB_PASS:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    # data.sql s'exécute APRÈS le DDL Hibernate (index unique défensif, cf. §3.4)
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+      # h2 (lancement local) ou postgresql (docker compose) : charge data-<plateforme>.sql
+      platform: ${DB_PLATFORM:h2}
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    # Conteneur « rabbitmq-tp » fourni avec le TP : utilisateur tp.
+    # Pour un RabbitMQ standard : RABBITMQ_USER=guest RABBITMQ_PASS=guest
+    username: ${RABBITMQ_USER:tp}
+    password: ${RABBITMQ_PASS:tp2026}
+
+# Lecture de la séquence des références RDV-AAAA-NNNN (H2 : NEXT VALUE FOR ;
+# PostgreSQL : nextval) — surchargée par docker compose.
+rendezvous:
+  sql:
+    prochaine-reference: ${SQL_PROCHAINE_REFERENCE:SELECT NEXT VALUE FOR seq_rdv_reference}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    fr.santeplus: INFO

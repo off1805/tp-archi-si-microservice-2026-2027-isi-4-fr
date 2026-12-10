@@ -1,0 +1,80 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  # La passerelle n'héberge AUCUNE interface : le client Web est une SPA Angular
+  # distincte (conteneur « frontend ») qui appelle uniquement /api/** ici.
+
+  cloud:
+    gateway:
+      # --- CORS : autorise le client Angular en développement (ng serve :4200) ---
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origin-patterns: ${CORS_ORIGINS:http://localhost:4200,http://localhost:4300}
+            allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+            allowed-headers: "*"
+            exposed-headers: Retry-After
+            max-age: 3600
+      # --- Routage vers les microservices (découverts via Eureka) ----------
+      routes:
+        - id: patients
+          uri: lb://patient-service
+          predicates:
+            - Path=/api/patients/**
+
+        - id: praticiens
+          uri: lb://praticien-service
+          predicates:
+            - Path=/api/praticiens/**,/api/creneaux/**
+
+        - id: rendezvous
+          uri: lb://rendezvous-service
+          predicates:
+            - Path=/api/rendez-vous/**
+
+        - id: notifications
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+
+        - id: composite
+          uri: lb://composite-service
+          predicates:
+            - Path=/api/tableau-de-bord/**
+
+      discovery:
+        locator:
+          enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+
+security:
+  jwt:
+    secret: santeplus-tp-secret-key-2026-microservices-demo
+    ttl-secondes: 3600
+
+gateway:
+  rate-limit:
+    reservation: 10     # POST /api/rendez-vous : quota dur (dossier §6)
+    general: 120        # les autres routes de l'API
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+
+logging:
+  level:
+    fr.santeplus: INFO
+    org.springframework.cloud.gateway: INFO
